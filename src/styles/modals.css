@@ -697,3 +697,11 @@
   background: #000000;
   border: 2px solid #ffffff;
 }
+
+[data-high-contrast='true'] .help-chip--bop {
+  color: #000000;
+}
+
+[data-high-contrast='true'] .help-chip--twist {
+  border: 1px solid #ffffff;
+}

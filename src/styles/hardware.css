@@ -61,8 +61,18 @@ button {
 }
 
 button:focus-visible,
-[role='switch']:focus-visible {
+a:focus-visible,
+[role='switch']:focus-visible,
+[tabindex]:not([tabindex='-1']):focus-visible {
   outline: 2px solid var(--accent-bop);
+  outline-offset: 2px;
+}
+
+[data-high-contrast='true'] button:focus-visible,
+[data-high-contrast='true'] a:focus-visible,
+[data-high-contrast='true'] [role='switch']:focus-visible,
+[data-high-contrast='true'] [tabindex]:not([tabindex='-1']):focus-visible {
+  outline: 2.5px solid #ffeb3b;
   outline-offset: 2px;
 }
 
@@ -1239,13 +1249,32 @@ button:focus-visible,
 }
 
 /* ============================================================
-   Reduced Motion Mode ([data-reduced-motion="true"])
+   Reduced Motion Mode ([data-reduced-motion="true"] & OS pref)
    ============================================================ */
 [data-reduced-motion='true'] *,
 [data-reduced-motion='true'] *::before,
 [data-reduced-motion='true'] *::after {
   animation: none !important;
   transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ============================================================
+   Touch Devices: Hide Keyboard Keycap Badges
+   ============================================================ */
+@media (pointer: coarse) {
+  .ctrl-key,
+  .primary-keycap {
+    display: none;
+  }
 }
 
 /* ============================================================
