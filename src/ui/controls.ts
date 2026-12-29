@@ -6,6 +6,7 @@ export interface ControlsOptions {
   onMove: (move: Move) => void;
   onPrimaryAction?: () => void;
   isInputBlocked: () => boolean;
+  /** Gates keyboard move shortcuts (e.g., active `'playing'` or `'idle'` fidget mode). */
   isGamePlaying?: () => boolean;
   debounceMs?: number;
   now?: () => number;
@@ -77,7 +78,7 @@ function isNonMoveInteractiveFocused(): boolean {
   if (!(active instanceof HTMLElement)) {
     return false;
   }
-  const interactive = active.closest('button, a');
+  const interactive = active.closest('button, a, [role="button"], [role="switch"]');
   if (!interactive) {
     return false;
   }

@@ -6,10 +6,14 @@ import { createSynth } from './audio/synth.ts';
 import { APP_CONFIG } from './config.ts';
 import { createGameEngine, type GameSnapshot } from './engine/game.ts';
 import { formatLocalDate } from './engine/sequence.ts';
-import type { A11ySettings, GameMode, Move } from './engine/types.ts';
+import type { A11ySettings, GameMode, GamePhase, Move } from './engine/types.ts';
 import { createStorage } from './storage/store.ts';
 import { bindHardwareControls } from './ui/controls.ts';
-import { formatMoveCallout, mountDeck } from './ui/deck.ts';
+import {
+  formatFidgetCallout,
+  formatMoveCallout,
+  mountDeck,
+} from './ui/deck.ts';
 import { createModalManager } from './ui/modals.ts';
 
 const SLOW_PLAYBACK_STEP_MS = 950;
@@ -17,6 +21,11 @@ const SLOW_PLAYBACK_ACTIVE_MS = 600;
 const PLAYBACK_LEAD_IN_MS = 220;
 const HARD_URGENT_THRESHOLD_MS = 500;
 const AUTO_RESULTS_DELAY_MS = 650;
+const FIDGET_FLASH_MS = 220;
+
+export function isFidgetPhase(phase: GamePhase): boolean {
+  return phase === 'idle';
+}
 
 function detectPrefersReducedMotion(): boolean {
   try {
@@ -28,11 +37,7 @@ function detectPrefersReducedMotion(): boolean {
   }
 }
 
-function boot(): void {
-  const container = document.getElementById('app');
-  if (!container) {
-    return;
-  }
+export function mountBopApp(container: HTMLElement): () => void {
 
   const today = formatLocalDate();
   const store = createStorage();
@@ -269,6 +274,7 @@ function boot(): void {
       : APP_CONFIG.playbackActiveMs;
 
     renderAll();
+    deck.clearLcdNotice();
     deck.announceSr(
       `Attempt ${snap.attempts.length + 1} of ${APP_CONFIG.maxAttempts}. Watch the 10-move combo.`
     );
@@ -333,8 +339,21 @@ function boot(): void {
   }
 
   function handleMoveInput(move: Move): void {
-    synth.unlock();
     const before = engine.getSnapshot();
+    if (isFidgetPhase(before.phase)) {
+      if (modals.isOpen()) {
+        return;
+      }
+      synth.unlock();
+      synth.playMove(move);
+      a11yFeedback.vibrateMove(move);
+      a11yFeedback.speakMove(move);
+      deck.flashMove(move, FIDGET_FLASH_MS, formatFidgetCallout(move));
+      deck.setLcdNotice('TEST MODE · PRESS START WHEN READY');
+      return;
+    }
+
+    synth.unlock();
     if (before.phase !== 'playing') {
       return;
     }
@@ -481,17 +500,36 @@ function boot(): void {
     },
   });
 
-  bindHardwareControls({
+  const unbindControls = bindHardwareControls({
     root: deck.root,
     onMove: handleMoveInput,
     onPrimaryAction: handlePrimaryAction,
     isInputBlocked: () =>
       modals.isOpen() || engine.getSnapshot().phase === 'watching',
-    isGamePlaying: () => engine.getSnapshot().phase === 'playing',
+    isGamePlaying: () => {
+      const phase = engine.getSnapshot().phase;
+      return phase === 'playing' || isFidgetPhase(phase);
+    },
     debounceMs: APP_CONFIG.debounceMs,
   });
 
   renderAll();
+
+  return () => {
+    cancelAutoStatsTimer();
+    clearPlaybackTimers();
+    stopHardTimer();
+    unbindControls();
+    modals.destroy();
+  };
+}
+
+function boot(): void {
+  const container = document.getElementById('app');
+  if (!container) {
+    return;
+  }
+  mountBopApp(container);
 }
 
 boot();

@@ -669,6 +669,12 @@
   color: #ffffff;
 }
 
+[data-high-contrast='true'] .form-input:focus-visible,
+[data-high-contrast='true'] .form-textarea:focus-visible {
+  border-color: #ffeb3b;
+  outline-color: #ffeb3b;
+}
+
 [data-high-contrast='true'] .form-error {
   background: #000000;
   border: 2px solid #ff6e40;

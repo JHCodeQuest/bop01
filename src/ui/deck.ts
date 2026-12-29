@@ -28,6 +28,7 @@ export interface DeckView {
   flashError(): void;
   setTimerProgress(ratio: number | null, urgent?: boolean): void;
   setLcdNotice(text: string): void;
+  clearLcdNotice(): void;
   announceSr(text: string): void;
 }
 
@@ -53,6 +54,11 @@ export function formatMoveCallout(stepNumber: number, move: Move): string {
   const padded = String(Math.max(1, stepNumber)).padStart(2, '0');
   const meta = MOVE_META[move];
   return `${padded} · ${meta.label} ${meta.symbol}`;
+}
+
+export function formatFidgetCallout(move: Move): string {
+  const meta = MOVE_META[move];
+  return `TEST · ${meta.label} ${meta.symbol}`;
 }
 
 function formatSeconds(ms: number): string {
@@ -680,6 +686,15 @@ export function mountDeck(
     }, 3600);
   }
 
+  function clearLcdNotice(): void {
+    if (noticeTimer !== null) {
+      window.clearTimeout(noticeTimer);
+      noticeTimer = null;
+    }
+    noticeOverride = null;
+    lcdNoticeEl.textContent = lastDefaultNotice;
+  }
+
   function announceSr(text: string): void {
     srLiveEl.textContent = '';
     window.setTimeout(() => {
@@ -694,6 +709,7 @@ export function mountDeck(
     flashError,
     setTimerProgress,
     setLcdNotice,
+    clearLcdNotice,
     announceSr,
   };
 }

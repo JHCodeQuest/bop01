@@ -58,8 +58,8 @@ export const APP_CONFIG = {
   deployUrl: 'https://your-bop01-url.example', // Included in copied Share Cards
   feedback: {
     githubRepo: 'your-username/your-repo',   // Enables "OPEN GITHUB ISSUE" button
-    email: 'hello@example.com',              // Enables "EMAIL IDEA" button
-    formUrl: 'https://forms.example/idea',   // Enables "OPEN FORM" button
+    email: 'hello@example.com',              // Enables "SEND EMAIL" button
+    formUrl: 'https://forms.example/idea',   // Enables "OPEN FEEDBACK FORM" button
   },
 } as const;
 ```
