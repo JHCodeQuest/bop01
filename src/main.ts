@@ -1,19 +1,22 @@
 import './styles/hardware.css';
+import './styles/modals.css';
 
 import { createA11yFeedback } from './audio/a11y.ts';
 import { createSynth } from './audio/synth.ts';
 import { APP_CONFIG } from './config.ts';
-import { createGameEngine } from './engine/game.ts';
+import { createGameEngine, type GameSnapshot } from './engine/game.ts';
 import { formatLocalDate } from './engine/sequence.ts';
 import type { A11ySettings, GameMode, Move } from './engine/types.ts';
 import { createStorage } from './storage/store.ts';
 import { bindHardwareControls } from './ui/controls.ts';
 import { formatMoveCallout, mountDeck } from './ui/deck.ts';
+import { createModalManager } from './ui/modals.ts';
 
 const SLOW_PLAYBACK_STEP_MS = 950;
 const SLOW_PLAYBACK_ACTIVE_MS = 600;
 const PLAYBACK_LEAD_IN_MS = 220;
 const HARD_URGENT_THRESHOLD_MS = 500;
+const AUTO_RESULTS_DELAY_MS = 650;
 
 function detectPrefersReducedMotion(): boolean {
   try {
@@ -55,6 +58,89 @@ function boot(): void {
   let hardRafId: number | null = null;
   let hardDeadlineMs = 0;
   let hardTickPlayed = false;
+  let autoStatsTimer: number | null = null;
+
+  function cancelAutoStatsTimer(): void {
+    if (autoStatsTimer !== null) {
+      window.clearTimeout(autoStatsTimer);
+      autoStatsTimer = null;
+    }
+  }
+
+  function getDailySnapshotForStats(): GameSnapshot {
+    const snap = engine.getSnapshot();
+    if (snap.mode === 'daily') {
+      return snap;
+    }
+
+    const daily = engine.toDailyRunState();
+    const phase =
+      daily.status === 'won'
+        ? 'won'
+        : daily.status === 'lost'
+          ? 'lost'
+          : daily.status === 'in_progress' && daily.attempts.length > 0
+            ? 'attempt_failed'
+            : 'idle';
+
+    return {
+      mode: 'daily',
+      dateStr: daily.dateStr,
+      puzzleNumber: snap.puzzleNumber,
+      sequence: snap.sequence,
+      phase,
+      hardMode: daily.hardMode,
+      hardModeLocked: daily.status !== 'idle' || daily.attempts.length > 0,
+      attemptIndex: daily.attempts.length,
+      stepIndex: daily.status === 'won' ? APP_CONFIG.sequenceLength : 0,
+      attempts: daily.attempts,
+      winTimeMs: daily.winTimeMs,
+      lastWrongStep: null,
+    };
+  }
+
+  function openStatsModal(): void {
+    cancelAutoStatsTimer();
+    modals.openStats(getDailySnapshotForStats(), store.loadStats());
+  }
+
+  function scheduleDailyResultsModal(): void {
+    cancelAutoStatsTimer();
+    autoStatsTimer = window.setTimeout(() => {
+      autoStatsTimer = null;
+      if (!modals.isOpen() && engine.getSnapshot().mode === 'daily') {
+        openStatsModal();
+      }
+    }, AUTO_RESULTS_DELAY_MS);
+  }
+
+  function switchGameMode(mode: GameMode): void {
+    const current = engine.getSnapshot();
+    if (current.mode === mode) {
+      return;
+    }
+    synth.unlock();
+    cancelAutoStatsTimer();
+    clearPlaybackTimers();
+    stopHardTimer();
+    if (current.mode === 'daily' && current.phase === 'watching') {
+      engine.hydrateDaily(engine.toDailyRunState());
+    }
+    engine.switchMode(mode);
+    renderAll();
+    const nextSnap = engine.getSnapshot();
+    if (nextSnap.phase === 'playing' && nextSnap.hardMode) {
+      startHardMoveTimer();
+    }
+    deck.setLcdNotice(
+      mode === 'daily'
+        ? `DAILY PUZZLE #${nextSnap.puzzleNumber} READY`
+        : 'PRACTICE MODE · UNLIMITED COMBOS'
+    );
+    deck.announceSr(
+      mode === 'daily' ? 'Switched to Daily mode.' : 'Switched to Practice mode.'
+    );
+  }
 
   function persistDailyIfNeeded(): void {
     const snap = engine.getSnapshot();
@@ -112,6 +198,7 @@ function boot(): void {
           won: false,
           attemptCount: snap.attempts.length,
         });
+        scheduleDailyResultsModal();
       }
       a11yFeedback.speakStatus('Time up. Out of attempts.');
       deck.announceSr('Time up. Out of attempts.');
@@ -240,7 +327,7 @@ function boot(): void {
         engine.resetPractice();
         startAttemptPlayback();
       } else {
-        openStatsNotice();
+        openStatsModal();
       }
     }
   }
@@ -282,6 +369,7 @@ function boot(): void {
           won: true,
           attemptCount: snap.attempts.length,
         });
+        scheduleDailyResultsModal();
       }
 
       renderAll();
@@ -307,6 +395,7 @@ function boot(): void {
           won: false,
           attemptCount: snap.attempts.length,
         });
+        scheduleDailyResultsModal();
       }
       a11yFeedback.speakStatus('Out of attempts.');
       deck.announceSr('Out of attempts. Daily run complete.');
@@ -320,29 +409,18 @@ function boot(): void {
     renderAll();
   }
 
-  function openHelpNotice(): void {
-    deck.setLcdNotice('HELP: WATCH 10 MOVES · REPEAT IN 5 TRIES · [R] START');
-    deck.announceSr(
-      'How to play: Watch the 10-move synth combo, then repeat it with taps, drags, or keyboard shortcuts in up to 5 attempts.'
-    );
-  }
-
-  function openStatsNotice(): void {
-    const stats = store.loadStats();
-    const rate =
-      stats.played > 0 ? Math.round((stats.won / stats.played) * 100) : 0;
-    deck.setLcdNotice(
-      `STATS: ${stats.won}/${stats.played} (${rate}%) · STREAK ${stats.currentStreak} · MAX ${stats.maxStreak}`
-    );
-    deck.announceSr(
-      `Stats: ${stats.won} won out of ${stats.played} played. Current streak ${stats.currentStreak}. Max streak ${stats.maxStreak}.`
-    );
-  }
-
-  function openFeatureNotice(): void {
-    deck.setLcdNotice('FEATURE BOARD · LOCAL IDEAS DRAWER COMING NEXT');
-    deck.announceSr('Feature ideas drawer will open here in the next update.');
-  }
+  const modals = createModalManager(document.body, {
+    store,
+    feedbackConfig: APP_CONFIG.feedback,
+    deployUrl: APP_CONFIG.deployUrl,
+    onNotice(text: string): void {
+      deck.setLcdNotice(text);
+      deck.announceSr(text);
+    },
+    onPlayPractice(): void {
+      switchGameMode('practice');
+    },
+  });
 
   const deck = mountDeck(container, {
     onPrimaryAction: handlePrimaryAction,
@@ -367,32 +445,7 @@ function boot(): void {
       }
     },
 
-    onSwitchMode(mode: GameMode): void {
-      const current = engine.getSnapshot();
-      if (current.mode === mode) {
-        return;
-      }
-      synth.unlock();
-      clearPlaybackTimers();
-      stopHardTimer();
-      if (current.mode === 'daily' && current.phase === 'watching') {
-        engine.hydrateDaily(engine.toDailyRunState());
-      }
-      engine.switchMode(mode);
-      renderAll();
-      const nextSnap = engine.getSnapshot();
-      if (nextSnap.phase === 'playing' && nextSnap.hardMode) {
-        startHardMoveTimer();
-      }
-      deck.setLcdNotice(
-        mode === 'daily'
-          ? `DAILY PUZZLE #${nextSnap.puzzleNumber} READY`
-          : 'PRACTICE MODE · UNLIMITED COMBOS'
-      );
-      deck.announceSr(
-        mode === 'daily' ? 'Switched to Daily mode.' : 'Switched to Practice mode.'
-      );
-    },
+    onSwitchMode: switchGameMode,
 
     onToggleMute(): void {
       muted = !muted;
@@ -417,16 +470,23 @@ function boot(): void {
       deck.setLcdNotice('ACCESSIBILITY SETTINGS SAVED');
     },
 
-    onOpenHelp: openHelpNotice,
-    onOpenStats: openStatsNotice,
-    onOpenFeature: openFeatureNotice,
+    onOpenHelp(): void {
+      cancelAutoStatsTimer();
+      modals.openHelp();
+    },
+    onOpenStats: openStatsModal,
+    onOpenFeature(): void {
+      cancelAutoStatsTimer();
+      modals.openFeature();
+    },
   });
 
   bindHardwareControls({
     root: deck.root,
     onMove: handleMoveInput,
     onPrimaryAction: handlePrimaryAction,
-    isInputBlocked: () => engine.getSnapshot().phase === 'watching',
+    isInputBlocked: () =>
+      modals.isOpen() || engine.getSnapshot().phase === 'watching',
     isGamePlaying: () => engine.getSnapshot().phase === 'playing',
     debounceMs: APP_CONFIG.debounceMs,
   });
