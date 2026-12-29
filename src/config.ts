@@ -9,7 +9,7 @@ export const APP_CONFIG = {
   debounceMs: 80,
   deployUrl: '',
   feedback: {
-    githubRepo: '',
+    githubRepo: 'JHCodeQuest/bop01',
     email: '',
     formUrl: '',
   },
