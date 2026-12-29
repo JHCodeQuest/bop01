@@ -334,6 +334,79 @@ describe('bindHardwareControls', () => {
     unbind();
   });
 
+  it('triggers the focused non-bop move once on Space/Enter instead of hijacking it as bop', () => {
+    const fixture = buildFixture();
+    const moves: Move[] = [];
+    let time = 1000;
+
+    const unbind = bindHardwareControls({
+      root: fixture.root,
+      onMove: (move) => moves.push(move),
+      isInputBlocked: () => false,
+      isGamePlaying: () => true,
+      now: () => time,
+    });
+
+    fixture.pull.focus();
+    const spaceEv = new KeyboardEvent('keydown', {
+      code: 'Space',
+      bubbles: true,
+      cancelable: true,
+    });
+    fixture.pull.dispatchEvent(spaceEv);
+    expect(spaceEv.defaultPrevented).toBe(true);
+    expect(moves).toEqual(['pull']);
+
+    time += 100;
+    const enterEv = new KeyboardEvent('keydown', {
+      code: 'Enter',
+      bubbles: true,
+      cancelable: true,
+    });
+    fixture.pull.dispatchEvent(enterEv);
+    expect(enterEv.defaultPrevented).toBe(true);
+    expect(moves).toEqual(['pull', 'pull']);
+
+    time += 100;
+    fixture.twist.focus();
+    fixture.twist.dispatchEvent(
+      new KeyboardEvent('keydown', { code: 'Space', bubbles: true, cancelable: true })
+    );
+    expect(moves).toEqual(['pull', 'pull', 'twist']);
+
+    time += 100;
+    fixture.flick.focus();
+    fixture.flick.dispatchEvent(
+      new KeyboardEvent('keydown', { code: 'Enter', bubbles: true, cancelable: true })
+    );
+    expect(moves).toEqual(['pull', 'pull', 'twist', 'flick']);
+
+    unbind();
+  });
+
+  it('clears .is-dragging on bop when pointer slides off or releases on window', () => {
+    const fixture = buildFixture();
+    const unbind = bindHardwareControls({
+      root: fixture.root,
+      onMove: () => {},
+      isInputBlocked: () => false,
+      now: () => 1000,
+    });
+
+    fixture.bop.dispatchEvent(
+      makePointerEvent('pointerdown', { clientX: 20, clientY: 20 })
+    );
+    expect(fixture.bop.classList.contains('is-dragging')).toBe(true);
+
+    // Release happens on window after sliding off the bop button
+    window.dispatchEvent(
+      makePointerEvent('pointerup', { clientX: 220, clientY: 220 })
+    );
+    expect(fixture.bop.classList.contains('is-dragging')).toBe(false);
+
+    unbind();
+  });
+
   it('detaches all listeners when cleanup function is called', () => {
     const fixture = buildFixture();
     const moves: Move[] = [];

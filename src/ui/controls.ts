@@ -53,6 +53,25 @@ function isEditableElement(target: EventTarget | null): boolean {
   return Boolean(target.isContentEditable);
 }
 
+function isMoveName(value: string | undefined): value is Move {
+  return (
+    value === 'bop' ||
+    value === 'twist' ||
+    value === 'pull' ||
+    value === 'flick'
+  );
+}
+
+function getFocusedMove(root: HTMLElement): Move | null {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement) || !root.contains(active)) {
+    return null;
+  }
+  const moveEl = active.closest<HTMLElement>('[data-move]');
+  const move = moveEl?.dataset.move;
+  return isMoveName(move) ? move : null;
+}
+
 function isNonMoveInteractiveFocused(): boolean {
   const active = document.activeElement;
   if (!(active instanceof HTMLElement)) {
@@ -113,6 +132,14 @@ export function bindHardwareControls(options: ControlsOptions): () => void {
   const lastFiredAt = new Map<Move, number>();
   const suppressClickUntil = new Map<Move, number>();
   let activeDrag: ActiveDrag | null = null;
+  let activeBopEl: HTMLElement | null = null;
+
+  function clearBopPressed(): void {
+    if (activeBopEl) {
+      activeBopEl.classList.remove('is-dragging');
+      activeBopEl = null;
+    }
+  }
 
   function triggerMove(move: Move): boolean {
     if (options.isInputBlocked()) {
@@ -189,6 +216,7 @@ export function bindHardwareControls(options: ControlsOptions): () => void {
   }
 
   function handlePointerUp(event: PointerEvent): void {
+    clearBopPressed();
     finishDrag(event.pointerId);
   }
 
@@ -210,6 +238,7 @@ export function bindHardwareControls(options: ControlsOptions): () => void {
       suppressClickUntil.delete(move);
 
       if (move === 'bop') {
+        activeBopEl = el;
         el.classList.add('is-dragging');
         return;
       }
@@ -235,7 +264,7 @@ export function bindHardwareControls(options: ControlsOptions): () => void {
 
     const onElementPointerUp = (): void => {
       if (move === 'bop') {
-        el.classList.remove('is-dragging');
+        clearBopPressed();
       }
     };
 
@@ -257,12 +286,14 @@ export function bindHardwareControls(options: ControlsOptions): () => void {
     el.addEventListener('pointerdown', onPointerDown);
     el.addEventListener('pointerup', onElementPointerUp);
     el.addEventListener('pointercancel', onElementPointerUp);
+    el.addEventListener('pointerleave', onElementPointerUp);
     el.addEventListener('click', onClick);
 
     cleanups.push(() => {
       el.removeEventListener('pointerdown', onPointerDown);
       el.removeEventListener('pointerup', onElementPointerUp);
       el.removeEventListener('pointercancel', onElementPointerUp);
+      el.removeEventListener('pointerleave', onElementPointerUp);
       el.removeEventListener('click', onClick);
       el.classList.remove('is-dragging');
       clearDragVisual(el, move);
@@ -305,10 +336,8 @@ export function bindHardwareControls(options: ControlsOptions): () => void {
       return;
     }
 
-    if (
-      (event.code === 'Space' || event.code === 'Enter') &&
-      isNonMoveInteractiveFocused()
-    ) {
+    const isActivateKey = event.code === 'Space' || event.code === 'Enter';
+    if (isActivateKey && isNonMoveInteractiveFocused()) {
       return;
     }
 
@@ -317,8 +346,11 @@ export function bindHardwareControls(options: ControlsOptions): () => void {
       return;
     }
 
+    const focusedMove = isActivateKey ? getFocusedMove(options.root) : null;
+    const effectiveMove = focusedMove ?? move;
+
     event.preventDefault();
-    triggerMove(move);
+    triggerMove(effectiveMove);
   };
 
   window.addEventListener('keydown', onKeyDown);
@@ -328,6 +360,7 @@ export function bindHardwareControls(options: ControlsOptions): () => void {
 
   return () => {
     activeDrag = null;
+    clearBopPressed();
     for (const cleanup of cleanups) {
       cleanup();
     }
