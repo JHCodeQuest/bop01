@@ -1,5 +1,6 @@
 import { formatLocalDate, parseUkDateMs } from '../engine/sequence.ts';
 import type {
+  A11ySettings,
   AttemptRecord,
   DailyRunState,
   FeatureIdea,
@@ -43,6 +44,8 @@ export interface BopStore {
   }): LifetimeStats;
   loadMuted(): boolean;
   saveMuted(muted: boolean): void;
+  loadA11y(prefersReducedMotion?: boolean): A11ySettings;
+  saveA11y(settings: A11ySettings): void;
   loadIdeas(): FeatureIdea[];
   addIdea(
     idea: Omit<FeatureIdea, 'id' | 'createdAt'>,
@@ -55,6 +58,7 @@ interface MainPayload {
   daily: DailyRunState | null;
   stats: LifetimeStats;
   muted: boolean;
+  a11y?: Partial<A11ySettings>;
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -115,6 +119,29 @@ function cloneIdea(idea: FeatureIdea): FeatureIdea {
     title: idea.title,
     details: idea.details,
     createdAt: idea.createdAt,
+  };
+}
+
+function cloneA11y(settings: A11ySettings): A11ySettings {
+  return {
+    voiceCallouts: settings.voiceCallouts,
+    highContrast: settings.highContrast,
+    slowPlayback: settings.slowPlayback,
+    reducedMotion: settings.reducedMotion,
+    haptics: settings.haptics,
+  };
+}
+
+/**
+ * Returns a fresh default A11ySettings object.
+ */
+export function createDefaultA11y(prefersReducedMotion = false): A11ySettings {
+  return {
+    voiceCallouts: false,
+    highContrast: false,
+    slowPlayback: false,
+    reducedMotion: Boolean(prefersReducedMotion),
+    haptics: true,
   };
 }
 
@@ -280,6 +307,48 @@ function parseStats(raw: unknown): LifetimeStats {
   };
 }
 
+function parsePartialA11y(raw: unknown): Partial<A11ySettings> | undefined {
+  if (!isPlainRecord(raw)) {
+    return undefined;
+  }
+
+  const parsed: Partial<A11ySettings> = {};
+  if (typeof raw.voiceCallouts === 'boolean') {
+    parsed.voiceCallouts = raw.voiceCallouts;
+  }
+  if (typeof raw.highContrast === 'boolean') {
+    parsed.highContrast = raw.highContrast;
+  }
+  if (typeof raw.slowPlayback === 'boolean') {
+    parsed.slowPlayback = raw.slowPlayback;
+  }
+  if (typeof raw.reducedMotion === 'boolean') {
+    parsed.reducedMotion = raw.reducedMotion;
+  }
+  if (typeof raw.haptics === 'boolean') {
+    parsed.haptics = raw.haptics;
+  }
+
+  return Object.keys(parsed).length > 0 ? parsed : undefined;
+}
+
+function resolveA11y(
+  partial: Partial<A11ySettings> | undefined,
+  prefersReducedMotion = false,
+): A11ySettings {
+  const defaults = createDefaultA11y(prefersReducedMotion);
+  if (!partial) {
+    return defaults;
+  }
+  return {
+    voiceCallouts: partial.voiceCallouts ?? defaults.voiceCallouts,
+    highContrast: partial.highContrast ?? defaults.highContrast,
+    slowPlayback: partial.slowPlayback ?? defaults.slowPlayback,
+    reducedMotion: partial.reducedMotion ?? defaults.reducedMotion,
+    haptics: partial.haptics ?? defaults.haptics,
+  };
+}
+
 function createDefaultMainPayload(): MainPayload {
   return {
     version: 1,
@@ -310,12 +379,17 @@ function readMainPayload(backend: StorageLike): MainPayload {
     return createDefaultMainPayload();
   }
 
-  return {
+  const a11y = parsePartialA11y(parsed.a11y);
+  const payload: MainPayload = {
     version: 1,
     daily: parseDaily(parsed.daily),
     stats: parseStats(parsed.stats),
     muted: typeof parsed.muted === 'boolean' ? parsed.muted : false,
   };
+  if (a11y !== undefined) {
+    payload.a11y = a11y;
+  }
+  return payload;
 }
 
 function writeMainPayload(backend: StorageLike, payload: MainPayload): void {
@@ -458,6 +532,16 @@ export function createStorage(backend?: StorageLike): BopStore {
     saveMuted(muted: boolean): void {
       const payload = readMainPayload(storage);
       payload.muted = muted;
+      writeMainPayload(storage, payload);
+    },
+
+    loadA11y(prefersReducedMotion = false): A11ySettings {
+      return resolveA11y(readMainPayload(storage).a11y, prefersReducedMotion);
+    },
+
+    saveA11y(settings: A11ySettings): void {
+      const payload = readMainPayload(storage);
+      payload.a11y = cloneA11y(settings);
       writeMainPayload(storage, payload);
     },
 

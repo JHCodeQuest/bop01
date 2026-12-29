@@ -42,3 +42,11 @@ export interface FeatureIdea {
   details: string;
   createdAt: string;
 }
+
+export interface A11ySettings {
+  voiceCallouts: boolean;
+  highContrast: boolean;
+  slowPlayback: boolean;
+  reducedMotion: boolean;
+  haptics: boolean;
+}

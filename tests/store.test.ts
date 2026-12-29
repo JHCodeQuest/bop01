@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { DailyRunState, FeatureIdea } from '../src/engine/types.ts';
+import type {
+  A11ySettings,
+  DailyRunState,
+  FeatureIdea,
+} from '../src/engine/types.ts';
 import {
   STORAGE_KEYS,
+  createDefaultA11y,
   createDefaultStats,
   createStorage,
   type StorageLike,
@@ -374,5 +379,108 @@ describe('createStorage', () => {
     });
     ideas[0].title = 'Mutated';
     expect(store.loadIdeas()[0].title).toBe('Neon Glow');
+  });
+
+  it('loads default A11y settings respecting prefersReducedMotion and round-trips saveA11y inside bop01:v1', () => {
+    const backend = createMockStorage();
+    const store = createStorage(backend);
+
+    expect(createDefaultA11y()).toEqual({
+      voiceCallouts: false,
+      highContrast: false,
+      slowPlayback: false,
+      reducedMotion: false,
+      haptics: true,
+    });
+    expect(createDefaultA11y(true)).toEqual({
+      voiceCallouts: false,
+      highContrast: false,
+      slowPlayback: false,
+      reducedMotion: true,
+      haptics: true,
+    });
+
+    expect(store.loadA11y(false)).toEqual(createDefaultA11y(false));
+    expect(store.loadA11y(true)).toEqual(createDefaultA11y(true));
+
+    store.saveMuted(true);
+    const custom: A11ySettings = {
+      voiceCallouts: true,
+      highContrast: true,
+      slowPlayback: true,
+      reducedMotion: false,
+      haptics: false,
+    };
+    store.saveA11y(custom);
+    custom.voiceCallouts = false;
+
+    expect(store.loadA11y(true)).toEqual({
+      voiceCallouts: true,
+      highContrast: true,
+      slowPlayback: true,
+      reducedMotion: false,
+      haptics: false,
+    });
+    expect(store.loadMuted()).toBe(true);
+
+    // Saving daily state must preserve saved A11y settings
+    store.saveDaily({
+      dateStr: '29/12/2026',
+      hardMode: true,
+      attempts: [{ reached: 3, won: false }],
+      status: 'in_progress',
+      winTimeMs: null,
+    });
+    expect(store.loadA11y(true)).toEqual({
+      voiceCallouts: true,
+      highContrast: true,
+      slowPlayback: true,
+      reducedMotion: false,
+      haptics: false,
+    });
+  });
+
+  it('repairs older or partially corrupt bop01:v1 payloads lacking valid a11y fields', () => {
+    const legacyStore = createStorage(
+      createMockStorage({
+        [STORAGE_KEYS.main]: JSON.stringify({
+          version: 1,
+          daily: null,
+          stats: createDefaultStats(),
+          muted: true,
+        }),
+      }),
+    );
+    expect(legacyStore.loadA11y(true)).toEqual({
+      voiceCallouts: false,
+      highContrast: false,
+      slowPlayback: false,
+      reducedMotion: true,
+      haptics: true,
+    });
+
+    const partialCorruptA11y = createStorage(
+      createMockStorage({
+        [STORAGE_KEYS.main]: JSON.stringify({
+          version: 1,
+          daily: null,
+          stats: createDefaultStats(),
+          muted: false,
+          a11y: {
+            voiceCallouts: true,
+            highContrast: 'yes',
+            slowPlayback: 1,
+            haptics: false,
+          },
+        }),
+      }),
+    );
+    expect(partialCorruptA11y.loadA11y(true)).toEqual({
+      voiceCallouts: true,
+      highContrast: false,
+      slowPlayback: false,
+      reducedMotion: true,
+      haptics: false,
+    });
   });
 });
