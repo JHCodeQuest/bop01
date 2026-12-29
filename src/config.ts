@@ -7,7 +7,7 @@ export const APP_CONFIG = {
   playbackStepMs: 620,
   playbackActiveMs: 400,
   debounceMs: 80,
-  deployUrl: '',
+  deployUrl: 'https://jhcodequest.github.io/bop01/',
   feedback: {
     githubRepo: 'JHCodeQuest/bop01',
     email: '',
