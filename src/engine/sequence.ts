@@ -2,20 +2,43 @@ import { APP_CONFIG } from '../config.ts';
 import { ALL_MOVES, type Move } from './types.ts';
 
 const MS_PER_DAY = 86_400_000;
+const UK_DATE_REGEX = /^(\d{2})\/(\d{2})\/(\d{4})$/;
 
 /**
- * Formats a Date in the user's local calendar timezone as YYYY-MM-DD.
+ * Formats a Date in the user's local calendar timezone as UK DD/MM/YYYY.
  */
 export function formatLocalDate(date: Date = new Date()): string {
-  const year = String(date.getFullYear()).padStart(4, '0');
-  const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const year = String(date.getFullYear()).padStart(4, '0');
+  return `${day}/${month}/${year}`;
 }
 
-function parseUtcDateMs(dateStr: string): number {
-  const [year, month, day] = dateStr.split('-').map(Number);
-  return Date.UTC(year, month - 1, day);
+/**
+ * Parses a UK DD/MM/YYYY date string into a UTC midnight timestamp (ms),
+ * or returns null for malformed or impossible calendar dates.
+ */
+export function parseUkDateMs(dateStr: string): number | null {
+  const match = UK_DATE_REGEX.exec(dateStr);
+  if (!match) {
+    return null;
+  }
+
+  const day = Number(match[1]);
+  const month = Number(match[2]);
+  const year = Number(match[3]);
+  const utcMs = Date.UTC(year, month - 1, day);
+  const check = new Date(utcMs);
+
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  return utcMs;
 }
 
 /**
@@ -26,9 +49,13 @@ export function getPuzzleNumber(
   dateStr: string,
   epochStr: string = APP_CONFIG.epochDate,
 ): number {
-  const diffDays = Math.round(
-    (parseUtcDateMs(dateStr) - parseUtcDateMs(epochStr)) / MS_PER_DAY,
-  );
+  const targetMs = parseUkDateMs(dateStr);
+  const epochMs = parseUkDateMs(epochStr);
+  if (targetMs === null || epochMs === null) {
+    return 1;
+  }
+
+  const diffDays = Math.round((targetMs - epochMs) / MS_PER_DAY);
   return Math.max(1, diffDays + 1);
 }
 
@@ -78,9 +105,9 @@ export function generatePracticeSequence(
         ? missing
         : ALL_MOVES.filter((move) => move !== forbidden);
 
-    const pickIndex = Math.min(
-      candidates.length - 1,
-      Math.floor(rng() * candidates.length),
+    const pickIndex = Math.max(
+      0,
+      Math.min(candidates.length - 1, Math.floor(rng() * candidates.length)),
     );
     const chosen = candidates[pickIndex];
     sequence.push(chosen);
@@ -91,7 +118,7 @@ export function generatePracticeSequence(
 }
 
 /**
- * Deterministically generates the daily combo for a given YYYY-MM-DD date string.
+ * Deterministically generates the daily combo for a given DD/MM/YYYY date string.
  */
 export function generateDailySequence(
   dateStr: string,

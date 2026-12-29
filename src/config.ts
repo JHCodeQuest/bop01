@@ -1,6 +1,6 @@
 export const APP_CONFIG = {
   appName: 'BOP//01',
-  epochDate: '2026-12-29',
+  epochDate: '29/12/2026',
   sequenceLength: 10,
   maxAttempts: 5,
   hardMoveMs: 2000,
