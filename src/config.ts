@@ -14,7 +14,7 @@ export const APP_CONFIG = {
     formUrl: '',
   },
   analytics: {
-    goatcounterCode: '',
-    cloudflareBeaconToken: '',
+    goatcounterCode: import.meta.env.VITE_GOATCOUNTER_CODE ?? '',
+    cloudflareBeaconToken: import.meta.env.VITE_CF_BEACON_TOKEN ?? '',
   },
 } as const;
