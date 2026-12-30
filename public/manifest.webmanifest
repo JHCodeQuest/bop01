@@ -1,0 +1,16 @@
+{
+  "name": "BOP//01 — Daily Tactile Memory Game",
+  "short_name": "BOP//01",
+  "description": "A daily Bop-It-inspired pocket-synth memory game. Memorise 10 tactile moves, beat it in 5 attempts, and share your spoiler-free score.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ecebe6",
+  "theme_color": "#f5f4ef",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "./favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
