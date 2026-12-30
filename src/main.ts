@@ -1,6 +1,7 @@
 import './styles/hardware.css';
 import './styles/modals.css';
 
+import { createAnalyticsTracker } from './analytics/tracker.ts';
 import { createA11yFeedback } from './audio/a11y.ts';
 import { createSynth } from './audio/synth.ts';
 import { APP_CONFIG } from './config.ts';
@@ -41,6 +42,8 @@ export function mountBopApp(container: HTMLElement): () => void {
 
   const today = formatLocalDate();
   const store = createStorage();
+  const analytics = createAnalyticsTracker(APP_CONFIG.analytics);
+  analytics.init();
   const prefersReducedMotion = detectPrefersReducedMotion();
 
   let a11y: A11ySettings = store.loadA11y(prefersReducedMotion);
@@ -198,6 +201,7 @@ export function mountBopApp(container: HTMLElement): () => void {
     const snap = engine.getSnapshot();
     if (result.outcome === 'lost') {
       if (snap.mode === 'daily') {
+        analytics.track('daily-loss');
         store.recordDailyCompletion({
           dateStr: snap.dateStr,
           won: false,
@@ -258,6 +262,7 @@ export function mountBopApp(container: HTMLElement): () => void {
     clearPlaybackTimers();
     stopHardTimer();
 
+    const beforeAttempts = engine.getSnapshot().attempts.length;
     if (!engine.startAttempt(Date.now())) {
       renderAll();
       return;
@@ -265,6 +270,12 @@ export function mountBopApp(container: HTMLElement): () => void {
 
     persistDailyIfNeeded();
     const snap = engine.getSnapshot();
+    if (snap.mode === 'daily' && beforeAttempts === 0) {
+      analytics.track('daily-start');
+      if (snap.hardMode) {
+        analytics.track('daily-hard-start');
+      }
+    }
     const token = playbackToken;
     const stepMs = a11y.slowPlayback
       ? SLOW_PLAYBACK_STEP_MS
@@ -383,6 +394,7 @@ export function mountBopApp(container: HTMLElement): () => void {
 
       const snap = engine.getSnapshot();
       if (snap.mode === 'daily') {
+        analytics.track('daily-win');
         store.recordDailyCompletion({
           dateStr: snap.dateStr,
           won: true,
@@ -409,6 +421,7 @@ export function mountBopApp(container: HTMLElement): () => void {
     const snap = engine.getSnapshot();
     if (result.outcome === 'lost') {
       if (snap.mode === 'daily') {
+        analytics.track('daily-loss');
         store.recordDailyCompletion({
           dateStr: snap.dateStr,
           won: false,
@@ -435,6 +448,9 @@ export function mountBopApp(container: HTMLElement): () => void {
     onNotice(text: string): void {
       deck.setLcdNotice(text);
       deck.announceSr(text);
+    },
+    onShareCopy(): void {
+      analytics.track('share-copy');
     },
     onPlayPractice(): void {
       switchGameMode('practice');
@@ -496,6 +512,7 @@ export function mountBopApp(container: HTMLElement): () => void {
     onOpenStats: openStatsModal,
     onOpenFeature(): void {
       cancelAutoStatsTimer();
+      analytics.track('feature-idea-open');
       modals.openFeature();
     },
   });

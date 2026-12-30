@@ -257,6 +257,7 @@ describe('createModalManager', () => {
     const copyText = vi.fn(async () => true);
     const nativeShare = vi.fn(async () => {});
     const onNotice = vi.fn();
+    const onShareCopy = vi.fn();
     const onPlayPractice = vi.fn();
     let currentTime = new Date(2026, 11, 29, 23, 59, 15);
 
@@ -267,6 +268,7 @@ describe('createModalManager', () => {
       nativeShare,
       now: () => currentTime,
       onNotice,
+      onShareCopy,
       onPlayPractice,
     });
 
@@ -304,6 +306,7 @@ describe('createModalManager', () => {
 
     expect(copyText).toHaveBeenCalledWith(expectedShareCard);
     expect(copyBtn.textContent).toContain('COPIED ✓');
+    expect(onShareCopy).toHaveBeenCalledTimes(1);
     expect(onNotice).toHaveBeenCalledWith('RESULT COPIED TO CLIPBOARD');
 
     // Native share button works when provided

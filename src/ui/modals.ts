@@ -31,6 +31,7 @@ export interface ModalManagerDeps {
   nativeShare?: ((data: { title: string; text: string }) => Promise<void>) | null;
   now?: () => Date;
   onNotice?: (text: string) => void;
+  onShareCopy?: () => void;
   onPlayPractice?: () => void;
 }
 
@@ -638,6 +639,7 @@ export function createModalManager(
           }
           if (copied) {
             copyBtn.textContent = 'COPIED ✓';
+            deps.onShareCopy?.();
             deps.onNotice?.('RESULT COPIED TO CLIPBOARD');
           } else {
             copyBtn.textContent = 'COPY FAILED';

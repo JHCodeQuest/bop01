@@ -61,10 +61,28 @@ export const APP_CONFIG = {
     email: 'hello@example.com',              // Enables "SEND EMAIL" button
     formUrl: 'https://forms.example/idea',   // Enables "OPEN FEEDBACK FORM" button
   },
+  analytics: {
+    goatcounterCode: '',                     // Optional GoatCounter site code
+    cloudflareBeaconToken: '',               // Optional Cloudflare Web Analytics token
+  },
 } as const;
 ```
 
-Leave `deployUrl` or any `feedback` field as `''` to keep everything purely local at `$0`.
+Leave `deployUrl`, `feedback`, or `analytics` fields as `''` to keep everything purely local at `$0`.
+
+---
+
+## Free Privacy-First Analytics (`$0`)
+
+**BOP//01** supports cookie-free, banner-free, `$0` analytics out of the box via [GoatCounter](https://www.goatcounter.com/) and [Cloudflare Web Analytics](https://www.cloudflare.com/web-analytics/). Local development (`localhost`, `127.0.0.1`, `[::1]`, `*.local`, and `file://`) is automatically skipped so testing never inflates player numbers, and blocked/offline requests fail silently without console errors.
+
+1. **GoatCounter (Pageviews + Anonymous Funnel Events):**
+   - Create a free GoatCounter site and copy your site code (e.g., `bop01` from `https://bop01.goatcounter.com`).
+   - Set `analytics.goatcounterCode` in `src/config.ts`.
+   - Tracks anonymous gameplay funnel events (`daily-start`, `daily-hard-start`, `daily-win`, `daily-loss`, `share-copy`, `feature-idea-open`) with zero cookies or PII.
+2. **Cloudflare Web Analytics (Optional Edge Pageviews & Core Web Vitals):**
+   - Enable Web Analytics in your Cloudflare Dashboard for your domain/Pages site and copy the beacon token.
+   - Set `analytics.cloudflareBeaconToken` in `src/config.ts`.
 
 ---
 

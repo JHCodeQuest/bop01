@@ -13,4 +13,8 @@ export const APP_CONFIG = {
     email: '',
     formUrl: '',
   },
+  analytics: {
+    goatcounterCode: '',
+    cloudflareBeaconToken: '',
+  },
 } as const;
